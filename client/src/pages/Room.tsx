@@ -15,6 +15,7 @@ export default function Room({ roomId }: RoomProps) {
     joinRoom,
     connected,
     error,
+    socketId,
   } = useGame();
   const [myTeam, setMyTeam] = useState<number>(-1);
   const [joined, setJoined] = useState(false);
@@ -27,12 +28,17 @@ export default function Room({ roomId }: RoomProps) {
     const name = localStorage.getItem('bb_name') || 'プレイヤー';
     let cancelled = false;
     (async () => {
+      // If we're already in this room (e.g., host who just created it), don't join again
+      if (roomState && socketId && roomState.players.some((p) => p.id === socketId)) {
+        if (!cancelled) setJoined(true);
+        return;
+      }
       const res = await joinRoom(roomId, name, -1);
       if (!cancelled) setJoined(!!res.ok);
       if (!res.ok) alert(res.reason || '参加に失敗しました');
     })();
     return () => { cancelled = true; };
-  }, [roomId, joinRoom]);
+  }, [roomId, joinRoom, roomState, socketId]);
 
   if (!connected) return <div className="room"><p className="hint">サーバーに接続中…</p></div>;
   if (!joined || !roomState) return <div className="room"><p className="hint">部屋に参加中…</p></div>;

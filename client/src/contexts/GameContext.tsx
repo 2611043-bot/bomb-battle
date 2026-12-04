@@ -1,9 +1,10 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, useCallback, type ReactNode } from 'react';
 import { connect, disconnectSocket } from '@/lib/socket';
 import type { RoomState, GameState, Winner } from '@/types';
 
 interface GameContextType {
   socket: ReturnType<typeof connect> | null;
+  socketId: string | null;
   connected: boolean;
   roomState: RoomState | null;
   gameState: GameState | null;
@@ -27,6 +28,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [roomState, setRoomState] = useState<RoomState | null>(null);
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [socketId, setSocketId] = useState<string | null>(null);
   const socketRef = useRef<ReturnType<typeof connect> | null>(null);
 
   useEffect(() => {
@@ -35,11 +37,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
     sock.on('connect', () => {
       console.log('Socket connected:', sock.id);
       setConnected(true);
+      setSocketId(sock.id ?? null);
       setError(null);
     });
     sock.on('disconnect', (reason) => {
       console.log('Socket disconnected:', reason);
       setConnected(false);
+      setSocketId(null);
     });
     sock.on('connect_error', (err: any) => {
       console.error('Socket connection error:', err);
@@ -49,7 +53,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     return () => { sock.disconnect(); socketRef.current = null; };
   }, []);
 
-  const joinRoom = async (roomId: string, name: string, team: number) => {
+  const joinRoom = useCallback(async (roomId: string, name: string, team: number) => {
     setError(null);
     return new Promise<{ ok: boolean; reason?: string }>((resolve) => {
       const sock = socketRef.current!;
@@ -74,9 +78,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
         resolve({ ok: !!res?.ok, reason: res?.reason });
       });
     });
-  };
+  }, []);
 
-  const createRoom = async (name: string) => {
+  const createRoom = useCallback(async (name: string) => {
     setError(null);
     return new Promise<{ ok: boolean; roomId?: string; playerId?: string; reason?: string }>((resolve) => {
       const sock = socketRef.current!;
@@ -101,38 +105,38 @@ export function GameProvider({ children }: { children: ReactNode }) {
         resolve({ ok: !!res?.ok, roomId: res?.roomId, playerId: res?.playerId, reason: res?.reason });
       });
     });
-  };
+  }, []);
 
-  const setName = (name: string) => {
+  const setName = useCallback((name: string) => {
     socketRef.current?.emit('set-name', { name });
-  };
+  }, []);
 
-  const setTeam = (team: number) => {
+  const setTeam = useCallback((team: number) => {
     socketRef.current?.emit('set-team', { team });
-  };
+  }, []);
 
-  const setTeamMode = (teamMode: boolean) => {
+  const setTeamMode = useCallback((teamMode: boolean) => {
     socketRef.current?.emit('set-team-mode', { teamMode });
-  };
+  }, []);
 
-  const startGame = () => {
+  const startGame = useCallback(() => {
     socketRef.current?.emit('start-game');
-  };
+  }, []);
 
-  const placeBomb = () => {
+  const placeBomb = useCallback(() => {
     socketRef.current?.emit('place-bomb');
-  };
+  }, []);
 
-  const input = (key: string, pressed: boolean) => {
+  const input = useCallback((key: string, pressed: boolean) => {
     socketRef.current?.emit('input', { key, pressed });
-  };
+  }, []);
 
-  const leaveRoom = () => {
+  const leaveRoom = useCallback(() => {
     socketRef.current?.disconnect();
     disconnectSocket();
     setRoomState(null);
     setGameState(null);
-  };
+  }, []);
 
   useEffect(() => {
     const sock = socketRef.current;
@@ -163,6 +167,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     <GameContext.Provider
       value={{
         socket: socketRef.current,
+        socketId,
         connected,
         roomState,
         gameState,
