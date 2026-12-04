@@ -235,6 +235,7 @@ export function getGameState(roomId: string): any {
     cols: COLS,
     rows: ROWS,
     cell: 40,
+    grid: g.grid,
     players: Array.from(g.players.values()).map((p) => ({
       id: p.id,
       name: p.name,

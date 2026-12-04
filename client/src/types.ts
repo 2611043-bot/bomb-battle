@@ -1,5 +1,14 @@
 export type Team = -1 | 0 | 1 | 2 | 3;
 
+export const TILE_EMPTY = 0;
+export const TILE_WALL = 1;
+export const TILE_BLOCK = 2;
+export const TILE_ITEM = 3;
+
+export const ITEM_BOMB = 'bomb';
+export const ITEM_RANGE = 'range';
+export const ITEM_SPEED = 'speed';
+
 export interface PlayerView {
   id: string;
   name: string;
@@ -35,11 +44,17 @@ export interface GameState {
   cols: number;
   rows: number;
   cell: number;
+  grid: Tile[][];
   players: PlayerView[];
   bombs: BombView[];
   explosions: ExplosionView[];
   timeLeft: number;
   winners: Winner | null;
+}
+
+export interface Tile {
+  type: number;
+  item: string | null;
 }
 
 export interface RoomState {
