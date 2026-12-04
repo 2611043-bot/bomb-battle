@@ -1,21 +1,18 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useGame } from '@/contexts/GameContext';
 
 export default function Lobby() {
-  const { createRoom, joinRoom, connected, error } = useGame();
+  const { createRoom, joinRoom, connected, error, setError } = useGame();
   const [name, setName] = useState(localStorage.getItem('bb_name') || '');
   const [roomId, setRoomId] = useState('');
   const [creating, setCreating] = useState(false);
   const [joining, setJoining] = useState(false);
 
-  useEffect(() => {
-    if (error) setTimeout(() => console.log(error), 0);
-  }, [error]);
-
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return alert('プレイヤー名を入力してください');
     localStorage.setItem('bb_name', name.trim());
+    setError(null);
     setCreating(true);
     const res = await createRoom(name.trim());
     setCreating(false);
@@ -23,6 +20,7 @@ export default function Lobby() {
       window.location.hash = `#room/${res.roomId}`;
     } else {
       alert(res.reason || '部屋の作成に失敗しました');
+      setError(res.reason || '部屋の作成に失敗しました');
     }
   };
 
@@ -31,6 +29,7 @@ export default function Lobby() {
     if (!name.trim()) return alert('プレイヤー名を入力してください');
     if (!roomId.trim()) return alert('部屋番号を入力してください');
     localStorage.setItem('bb_name', name.trim());
+    setError(null);
     setJoining(true);
     const res = await joinRoom(roomId.trim().toUpperCase(), name.trim(), -1);
     setJoining(false);
@@ -38,6 +37,7 @@ export default function Lobby() {
       window.location.hash = `#room/${roomId.trim().toUpperCase()}`;
     } else {
       alert(res.reason || '参加に失敗しました');
+      setError(res.reason || '参加に失敗しました');
     }
   };
 

@@ -17,6 +17,7 @@ interface GameContextType {
   input: (key: string, pressed: boolean) => void;
   leaveRoom: () => void;
   error: string | null;
+  setError: (error: string | null) => void;
 }
 
 const GameContext = createContext<GameContextType | null>(null);
@@ -31,9 +32,20 @@ export function GameProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const sock = connect();
     socketRef.current = sock;
-    sock.on('connect', () => setConnected(true));
-    sock.on('disconnect', () => setConnected(false));
-    sock.on('connect_error', (err: any) => setError(err?.message || '接続エラー'));
+    sock.on('connect', () => {
+      console.log('Socket connected:', sock.id);
+      setConnected(true);
+      setError(null);
+    });
+    sock.on('disconnect', (reason) => {
+      console.log('Socket disconnected:', reason);
+      setConnected(false);
+    });
+    sock.on('connect_error', (err: any) => {
+      console.error('Socket connection error:', err);
+      setError(err?.message || '接続エラー');
+      setConnected(false);
+    });
     return () => { sock.disconnect(); socketRef.current = null; };
   }, []);
 
@@ -41,7 +53,15 @@ export function GameProvider({ children }: { children: ReactNode }) {
     setError(null);
     return new Promise<{ ok: boolean; reason?: string }>((resolve) => {
       const sock = socketRef.current!;
+      if (!sock.connected) {
+        resolve({ ok: false, reason: 'サーバーに接続されていません' });
+        return;
+      }
+      const timeout = setTimeout(() => {
+        resolve({ ok: false, reason: '接続がタイムアウトしました' });
+      }, 10000);
       sock.emit('join-room', { roomId, name, team }, (res: any) => {
+        clearTimeout(timeout);
         if (res?.ok) {
           setRoomState({
             roomId: res.roomId,
@@ -60,7 +80,15 @@ export function GameProvider({ children }: { children: ReactNode }) {
     setError(null);
     return new Promise<{ ok: boolean; roomId?: string; playerId?: string; reason?: string }>((resolve) => {
       const sock = socketRef.current!;
+      if (!sock.connected) {
+        resolve({ ok: false, reason: 'サーバーに接続されていません' });
+        return;
+      }
+      const timeout = setTimeout(() => {
+        resolve({ ok: false, reason: '接続がタイムアウトしました' });
+      }, 10000);
       sock.emit('create-room', { name }, (res: any) => {
+        clearTimeout(timeout);
         if (res?.ok) {
           setRoomState({
             roomId: res.roomId,
@@ -148,6 +176,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         input,
         leaveRoom,
         error,
+        setError,
       }}
     >
       {children}

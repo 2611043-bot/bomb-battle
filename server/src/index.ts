@@ -18,10 +18,12 @@ const io = new Server(http, {
 });
 
 io.on('connection', (socket) => {
+  console.log(`Client connected: ${socket.id}`);
   let currentRoom: string | null = null;
   let currentPlayer: string | null = null;
 
   socket.on('create-room', ({ name }: { name?: string }, cb?: (res: any) => void) => {
+    console.log(`Create room request from ${socket.id}:`, name);
     const playerId = socket.id;
     const pname = (name && name.trim()) || 'プレイヤー';
     const room = createRoom(playerId, pname);
@@ -32,11 +34,13 @@ io.on('connection', (socket) => {
   });
 
   socket.on('join-room', ({ roomId, name, team }: { roomId?: string; name?: string; team?: number }, cb?: (res: any) => void) => {
+    console.log(`Join room request from ${socket.id}:`, { roomId, name, team });
     const playerId = socket.id;
     const pname = (name && name.trim()) || 'プレイヤー';
     const t = typeof team === 'number' ? team : -1;
     const res = joinRoom(roomId!, playerId, pname, t);
     if (!res.ok) {
+      console.log(`Join room failed for ${socket.id}:`, res.reason);
       cb?.({ ok: false, reason: res.reason });
       return;
     }
@@ -121,7 +125,8 @@ io.on('connection', (socket) => {
     setInput(currentRoom, currentPlayer, key, !!pressed);
   });
 
-  socket.on('disconnect', () => {
+  socket.on('disconnect', (reason) => {
+    console.log(`Client disconnected: ${socket.id}, reason: ${reason}`);
     if (!currentRoom || !currentPlayer) return;
     leaveRoom(currentRoom, currentPlayer);
     const room = rooms.get(currentRoom);
