@@ -1,0 +1,162 @@
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { connect, disconnectSocket } from '@/lib/socket';
+import type { RoomState, GameState, Winner } from '@/types';
+
+interface GameContextType {
+  socket: ReturnType<typeof connect> | null;
+  connected: boolean;
+  roomState: RoomState | null;
+  gameState: GameState | null;
+  joinRoom: (roomId: string, name: string, team: number) => Promise<{ ok: boolean; reason?: string }>;
+  createRoom: (name: string) => Promise<{ ok: boolean; roomId?: string; playerId?: string; reason?: string }>;
+  setName: (name: string) => void;
+  setTeam: (team: number) => void;
+  setTeamMode: (teamMode: boolean) => void;
+  startGame: () => void;
+  placeBomb: () => void;
+  input: (key: string, pressed: boolean) => void;
+  leaveRoom: () => void;
+  error: string | null;
+}
+
+const GameContext = createContext<GameContextType | null>(null);
+
+export function GameProvider({ children }: { children: ReactNode }) {
+  const [connected, setConnected] = useState(false);
+  const [roomState, setRoomState] = useState<RoomState | null>(null);
+  const [gameState, setGameState] = useState<GameState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const socketRef = useRef<ReturnType<typeof connect> | null>(null);
+
+  useEffect(() => {
+    const sock = connect();
+    socketRef.current = sock;
+    sock.on('connect', () => setConnected(true));
+    sock.on('disconnect', () => setConnected(false));
+    sock.on('connect_error', (err: any) => setError(err?.message || '接続エラー'));
+    return () => { sock.disconnect(); socketRef.current = null; };
+  }, []);
+
+  const joinRoom = async (roomId: string, name: string, team: number) => {
+    setError(null);
+    return new Promise<{ ok: boolean; reason?: string }>((resolve) => {
+      const sock = socketRef.current!;
+      sock.emit('join-room', { roomId, name, team }, (res: any) => {
+        if (res?.ok) {
+          setRoomState({
+            roomId: res.roomId,
+            host: res.host,
+            players: res.players,
+            gameState: 'waiting',
+            teamMode: false,
+          });
+        }
+        resolve({ ok: !!res?.ok, reason: res?.reason });
+      });
+    });
+  };
+
+  const createRoom = async (name: string) => {
+    setError(null);
+    return new Promise<{ ok: boolean; roomId?: string; playerId?: string; reason?: string }>((resolve) => {
+      const sock = socketRef.current!;
+      sock.emit('create-room', { name }, (res: any) => {
+        if (res?.ok) {
+          setRoomState({
+            roomId: res.roomId,
+            host: res.playerId,
+            players: res.players,
+            gameState: 'waiting',
+            teamMode: false,
+          });
+        }
+        resolve({ ok: !!res?.ok, roomId: res?.roomId, playerId: res?.playerId, reason: res?.reason });
+      });
+    });
+  };
+
+  const setName = (name: string) => {
+    socketRef.current?.emit('set-name', { name });
+  };
+
+  const setTeam = (team: number) => {
+    socketRef.current?.emit('set-team', { team });
+  };
+
+  const setTeamMode = (teamMode: boolean) => {
+    socketRef.current?.emit('set-team-mode', { teamMode });
+  };
+
+  const startGame = () => {
+    socketRef.current?.emit('start-game');
+  };
+
+  const placeBomb = () => {
+    socketRef.current?.emit('place-bomb');
+  };
+
+  const input = (key: string, pressed: boolean) => {
+    socketRef.current?.emit('input', { key, pressed });
+  };
+
+  const leaveRoom = () => {
+    socketRef.current?.disconnect();
+    disconnectSocket();
+    setRoomState(null);
+    setGameState(null);
+  };
+
+  useEffect(() => {
+    const sock = socketRef.current;
+    if (!sock) return;
+    sock.on('room-state', (state: RoomState) => setRoomState(state));
+    sock.on('player-left', (id: string) => {
+      setRoomState((prev) => (prev ? { ...prev, players: prev.players.filter((p) => p.id !== id) } : null));
+    });
+    sock.on('game-started', (state: GameState) => setGameState(state));
+    sock.on('game-tick', (state: GameState) => setGameState(state));
+    sock.on('game-over', (winners: Winner) => {
+      setGameState((prev) => (prev ? { ...prev, winners } : null));
+    });
+    sock.on('room-closed', () => setRoomState(null));
+    sock.on('error', (msg: string) => setError(msg));
+    return () => {
+      sock.off('room-state');
+      sock.off('player-left');
+      sock.off('game-started');
+      sock.off('game-tick');
+      sock.off('game-over');
+      sock.off('room-closed');
+      sock.off('error');
+    };
+  }, []);
+
+  return (
+    <GameContext.Provider
+      value={{
+        socket: socketRef.current,
+        connected,
+        roomState,
+        gameState,
+        joinRoom,
+        createRoom,
+        setName,
+        setTeam,
+        setTeamMode,
+        startGame,
+        placeBomb,
+        input,
+        leaveRoom,
+        error,
+      }}
+    >
+      {children}
+    </GameContext.Provider>
+  );
+}
+
+export const useGame = () => {
+  const ctx = useContext(GameContext);
+  if (!ctx) throw new Error('useGame must be used within GameProvider');
+  return ctx;
+};
